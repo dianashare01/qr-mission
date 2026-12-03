@@ -669,6 +669,41 @@ async function hit(req, env) {
   return json({ ok: true }, env, req);
 }
 
+/** 관리자가 손으로 넣는 숫자.
+ *
+ *  자동으로 센 값(page = 'enter')은 건드리지 않습니다. 손으로 넣는 값은 '…​.manual' 이라는
+ *  딴 줄에 따로 넣고, 관리자 화면이 둘을 더해서 보여 줍니다. 그래서
+ *    · 언제든 0 으로 되돌릴 수 있고
+ *    · 나중에 「센 값인지 손으로 넣은 값인지」 가 섞이지 않습니다.
+ *  세기 시작하기 전에 다녀간 분을 보고서에 넣을 때 씁니다.
+ */
+async function visitSet(req, env, url) {
+  if (!isAdmin(req, env, url)) return bad('권한이 없습니다', env, req, 401);
+
+  const b = await body(req);
+  if (!b) return bad('본문을 읽지 못했습니다', env, req);
+
+  const site = String(b.site || '').trim();
+  if (!SITES.has(site)) return bad('모르는 사이트입니다', env, req);
+
+  const day = String(b.day || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return bad('날짜를 YYYY-MM-DD 로 넣어 주세요', env, req);
+
+  const page = cleanKey(b.page, 32);
+  if (!page || !/\.manual$/.test(page)) return bad('손으로 고칠 수 있는 칸이 아닙니다', env, req);
+
+  const n = (v) => Math.min(10000000, Math.max(0, Math.round(Number(v) || 0)));
+  const views = n(b.views);
+  const uniq = n(b.uniq);
+
+  await env.DB.prepare(
+    'INSERT INTO visits (day, site, page, views, uniq) VALUES (?, ?, ?, ?, ?)'
+    + ' ON CONFLICT(day, site, page) DO UPDATE SET views = ?, uniq = ?'
+  ).bind(day, site, page, views, uniq, views, uniq).run();
+
+  return json({ ok: true, day, page, views, uniq }, env, req);
+}
+
 /** 관리자 화면에 보여 줄 숫자 */
 async function visits(req, env, url) {
   if (!isAdmin(req, env, url)) return bad('권한이 없습니다', env, req, 401);
@@ -1047,6 +1082,7 @@ export default {
       if (p === '/api/hit' && req.method === 'POST') return await hit(req, env);
       if (p === '/api/content' && req.method === 'GET') return await getContent(req, env, url);
       if (p === '/api/admin/visits' && req.method === 'GET') return await visits(req, env, url);
+      if (p === '/api/admin/visit' && req.method === 'POST') return await visitSet(req, env, url);
       if (p === '/api/admin/content' && req.method === 'POST') return await putContent(req, env, url);
       if (p === '/api/health') return json({ ok: true, at: now() }, env, req);
       // 손으로 치우고 싶을 때 (관리자만)
