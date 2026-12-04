@@ -539,7 +539,15 @@ async function adminSessions(req, env, url) {
   if (!isAdmin(req, env, url)) return bad('권한이 없습니다', env, req, 401);
 
   const project = url.searchParams.get('project');
-  const limit = Math.min(5000, Math.max(1, Number(url.searchParams.get('limit') || 2000)));
+
+  /* 화면은 2000명까지만 보여 줍니다 (그보다 많으면 표가 너무 길어집니다).
+     엑셀은 다 들어가야 합니다 — 전에는 엑셀도 2000줄에서 잘려서
+     맨 처음 오신 분들이 통째로 빠졌습니다. */
+  const isCsv = url.searchParams.get('format') === 'csv';
+  const asked = Number(url.searchParams.get('limit'));
+  const cap = isCsv ? 50000 : 5000;
+  const limit = Math.min(cap, Math.max(1, asked || (isCsv ? cap : 2000)));
+
   const where = project ? ' WHERE s.project = ?' : '';
   const bindP = project ? [project] : [];
 
@@ -570,7 +578,11 @@ async function adminSessions(req, env, url) {
     return csv(out, `sessions-${project || 'all'}.csv`, env, req);
   }
 
-  return json({ ok: true, project: project || '전체', total: total.n, sessions: list }, env, req);
+  // shown 은 「이 답에 몇 명이 담겼는지」입니다. total 보다 적으면 화면에서 잘린 것입니다.
+  return json({
+    ok: true, project: project || '전체',
+    total: total.n, shown: list.length, sessions: list,
+  }, env, req);
 }
 
 async function adminMessages(req, env, url) {

@@ -122,7 +122,11 @@
         var views = 0, uniq = 0;
         (vs && vs.byPage ? vs.byPage : []).forEach(function (r) { views += r.views; uniq += r.uniq; });
 
-        var done = (ss.sessions || []).filter(function (r) { return r.redeemedAt; }).length;
+        /* 선물 받은 분은 서버가 센 값(st.redeemed)을 씁니다.
+           아래 목록은 2000명에서 끊기기 때문에, 목록을 세면 실제보다 적게 나옵니다. */
+        var done = (st && typeof st.redeemed === 'number')
+          ? st.redeemed
+          : (ss.sessions || []).filter(function (r) { return r.redeemedAt; }).length;
 
         $('stats').innerHTML = [
           ['다녀간 수', views],
@@ -139,7 +143,12 @@
 
         /* ── 들어온 분들 ──────────────────────── */
         var list = ss.sessions || [];
-        $('who-sum').textContent = '모두 ' + ss.total + '명' + (ss.total ? ' · 최근 분부터' : '');
+        /* 목록이 끊겼으면 그렇다고 알려 줍니다. 엑셀에는 다 들어갑니다. */
+        var shown = (typeof ss.shown === 'number') ? ss.shown : list.length;
+        $('who-sum').textContent = '모두 ' + ss.total + '명' + (ss.total ? ' · 최근 분부터' : '')
+          + (shown < ss.total
+            ? ' (화면에는 최근 ' + shown + '명만 나옵니다 — 엑셀로 받으면 전부 들어갑니다)'
+            : '');
         table($('who-table'),
           ['번호', '이름', '언어', '도장', '선물', '들어온 때'],
           list.map(function (r, i) {
